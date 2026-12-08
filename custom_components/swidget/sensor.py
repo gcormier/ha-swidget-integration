@@ -36,6 +36,17 @@ from .const import (
 from .coordinator import SwidgetDataUpdateCoordinator
 from .entity import SwidgetEntity
 
+# ERV firmware reports a sensor it cannot currently answer as an
+# all-bits-set byte. That covers both a sensor the model doesn't carry
+# and the ERV being off/standby (both temperature fields plus outdoor
+# humidity go to 127/absent when the appliance stops answering).
+# Depending on the field's signedness it arrives as 127 (0x7F) or 255
+# (0xFF), and neither is a physical temperature or humidity reading.
+# Bench-verified on an IB150 Elite Plus (code 8040). Displaying the
+# sentinel as 127 °C / 255 % would both lie on the dashboard and
+# pollute long-term statistics.
+NO_READING_SENTINELS: frozenset[int] = frozenset({127, 255})
+
 
 @dataclass(frozen=True, kw_only=True)
 class SwidgetInsertSensorDescription(SensorEntityDescription):
@@ -76,7 +87,9 @@ class SwidgetHostSensorDescription(SensorEntityDescription):
     # a "recirculating" sentinel — displaying it as 255 CFM would both
     # lie on the dashboard and pollute long-term statistics, and
     # Unavailable (vs Unknown) conveys that the reading cannot exist
-    # in the unit's current mode.
+    # in the unit's current mode. ERV temperature and humidity sensors
+    # use the same all-bits-set convention for "no reading" (see
+    # NO_READING_SENTINELS).
     sentinel_values: frozenset[int] = frozenset()
     # Attached-unit model codes (summary ``code``) that declare the
     # function in their summary but don't actually carry the sensor —
@@ -277,6 +290,7 @@ HOST_FAN_SENSOR_DESCRIPTIONS: tuple[SwidgetHostSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         suggested_display_precision=1,
+        sentinel_values=NO_READING_SENTINELS,
         # The BalancedHome Elite declares ``indoors`` but carries only
         # the outdoor temperature sensor.
         not_model_codes=BALANCEDHOME_ELITE_FAN_MODEL_CODES,
@@ -290,6 +304,7 @@ HOST_FAN_SENSOR_DESCRIPTIONS: tuple[SwidgetHostSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=PERCENTAGE,
         suggested_display_precision=1,
+        sentinel_values=NO_READING_SENTINELS,
         # Only the Elite Plus ERVs carry humidity sensors.
         not_model_codes=ELITE_FAN_MODEL_CODES,
     ),
@@ -302,6 +317,7 @@ HOST_FAN_SENSOR_DESCRIPTIONS: tuple[SwidgetHostSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         suggested_display_precision=1,
+        sentinel_values=NO_READING_SENTINELS,
     ),
     SwidgetHostSensorDescription(
         key="outdoor_humidity",
@@ -312,6 +328,7 @@ HOST_FAN_SENSOR_DESCRIPTIONS: tuple[SwidgetHostSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=PERCENTAGE,
         suggested_display_precision=1,
+        sentinel_values=NO_READING_SENTINELS,
         # Only the Elite Plus ERVs carry humidity sensors.
         not_model_codes=ELITE_FAN_MODEL_CODES,
     ),

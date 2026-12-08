@@ -12,6 +12,14 @@ Home Assistant custom integration for [Swidget](https://swidget.com) smart home 
   - Switches
   - Dimmers
   - Timer switches
+  - Panasonic ERV / fan controllers (FV-05/15/20, Intelli-Balance IB150/IB160)
+
+ERV models expose different sensor complements (e.g. an IB150 without an indoor
+temperature sensor still declares `indoors` in its summary). The firmware reports
+an absent or currently unreadable sensor as `127` (`0x7F`) or `255` (`0xFF`) — this
+also happens to all temperature readings while the ERV is off/standby. The
+integration shows the entity as unavailable instead of publishing the sentinel as
+127 °C / 255 %.
 
 ## Installation
 
