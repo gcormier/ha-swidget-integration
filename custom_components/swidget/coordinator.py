@@ -8,6 +8,7 @@ import logging
 import time
 from typing import Any
 
+import aiohttp
 from swidget import SwidgetDevice
 from swidget.exceptions import SwidgetException
 
@@ -170,7 +171,7 @@ class SwidgetDataUpdateCoordinator(DataUpdateCoordinator[None]):
         """
         try:
             state = await self.device.make_http_request("GET", "state")
-        except SwidgetException as err:
+        except (SwidgetException, aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.debug("diagnostics refresh failed: %s", err)
         else:
             connection = state.get("connection")
@@ -189,7 +190,7 @@ class SwidgetDataUpdateCoordinator(DataUpdateCoordinator[None]):
 
         try:
             automations = await self.device.make_http_request("GET", "automations")
-        except SwidgetException as err:
+        except (SwidgetException, aiohttp.ClientError, TimeoutError) as err:
             _LOGGER.debug("automations refresh failed: %s", err)
             self.automations = None
         else:

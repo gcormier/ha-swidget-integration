@@ -786,8 +786,16 @@ class SwidgetConfigFlagSwitch(SwidgetEntity, SwitchEntity):
         return None if value is None else bool(value)
 
     async def _write(self, enabled: bool) -> None:
+        # Preserve the leaf's existing JSON type: some firmware blocks
+        # are real booleans, others are 0/1 ints.
+        current = self._config_value()
+        value: bool | int
+        if isinstance(current, bool):
+            value = enabled
+        else:
+            value = 1 if enabled else 0
         await self.coordinator.async_apply_device_config(
-            config_payload(self._path, 1 if enabled else 0)
+            config_payload(self._path, value)
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:

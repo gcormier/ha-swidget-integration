@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import aiohttp
+
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
@@ -139,10 +141,17 @@ class SwidgetRestartButton(SwidgetEntity, ButtonEntity):
         self._attr_unique_id = f"{coordinator.device.mac_address}_restart"
 
     async def async_press(self) -> None:
-        """Ask the device to reboot."""
-        await self.coordinator.async_device_request(
-            "POST", "api/v1/reset", json_payload={}
-        )
+        """Ask the device to reboot.
+
+        A successful reboot can close the TCP connection before the
+        response arrives, so a connection drop is not a failure here.
+        """
+        try:
+            await self.coordinator.async_device_request(
+                "POST", "api/v1/reset", json_payload={}
+            )
+        except (aiohttp.ClientConnectionError, TimeoutError):
+            pass
 
 
 class SwidgetIdentifyButton(SwidgetEntity, ButtonEntity):
@@ -181,6 +190,9 @@ class SwidgetFactoryResetButton(SwidgetEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         """Ask the device to erase its configuration."""
-        await self.coordinator.async_device_request(
-            "DELETE", "api/v1/reset", json_payload={}
-        )
+        try:
+            await self.coordinator.async_device_request(
+                "DELETE", "api/v1/reset", json_payload={}
+            )
+        except (aiohttp.ClientConnectionError, TimeoutError):
+            pass
