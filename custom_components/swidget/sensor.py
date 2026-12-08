@@ -91,6 +91,12 @@ class SwidgetHostSensorDescription(SensorEntityDescription):
     # use the same all-bits-set convention for "no reading" (see
     # NO_READING_SENTINELS).
     sentinel_values: frozenset[int] = frozenset()
+    # Synthetic value to report while the ERV is off. Firmware keeps
+    # the last mode/speed string in the datapoint even though the unit
+    # isn't running, so the raw reading is stale; the mode/speed selects
+    # already mask it as "standby"/"off" (see select.py's
+    # _fan_in_standby) and the sensors should agree.
+    standby_value: str | None = None
     # Attached-unit model codes (summary ``code``) that declare the
     # function in their summary but don't actually carry the sensor —
     # the entity is skipped rather than created permanently
@@ -221,6 +227,7 @@ HOST_FAN_SENSOR_DESCRIPTIONS: tuple[SwidgetHostSensorDescription, ...] = (
         function="mode",
         field=None,
         name="Mode",
+        standby_value="standby",
     ),
     SwidgetHostSensorDescription(
         key="fan_status",
@@ -252,6 +259,7 @@ HOST_FAN_SENSOR_DESCRIPTIONS: tuple[SwidgetHostSensorDescription, ...] = (
         function="speed",
         field=None,
         name="Speed",
+        standby_value="off",
     ),
     SwidgetHostSensorDescription(
         key="fan_error",
@@ -644,6 +652,26 @@ class SwidgetHostFunctionSensor(SwidgetEntity, SensorEntity):
         except (KeyError, AttributeError):
             return None
 
+    def _component_functions(self) -> dict | None:
+        """Return the whole function dict for this host component."""
+        try:
+            functions = (
+                self.coordinator.device.assemblies["host"]
+                .components[self._component_id]
+                .functions
+            )
+        except (KeyError, AttributeError):
+            return None
+        return functions if isinstance(functions, dict) else None
+
+    def _fan_is_off(self) -> bool:
+        """Return True when the host toggle reports the ERV off."""
+        functions = self._component_functions()
+        if functions is None:
+            return False
+        toggle = functions.get("toggle")
+        return isinstance(toggle, dict) and toggle.get("state") == "off"
+
     def _sentinel_active(self) -> bool:
         """Return True while the field reports a declared sentinel."""
         if not self.entity_description.sentinel_values:
@@ -667,6 +695,13 @@ class SwidgetHostFunctionSensor(SwidgetEntity, SensorEntity):
         # outranks a description default.
         if self._sentinel_active():
             return False
+        # A synthetic standby value is always reportable, even if the
+        # firmware omitted the raw function while the unit is off.
+        if (
+            self.entity_description.standby_value is not None
+            and self._fan_is_off()
+        ):
+            return True
         # When the description supplies a default we're always able to
         # report *something* (the default), even if the firmware has
         # omitted the function or field — surface that as available so
@@ -693,6 +728,13 @@ class SwidgetHostFunctionSensor(SwidgetEntity, SensorEntity):
     @property
     def native_value(self) -> float | int | str | None:
         default = self.entity_description.default_value
+        # Mask the stale mode/speed string while the ERV is off, matching
+        # the synthetic "standby"/"off" options in select.py.
+        if (
+            self.entity_description.standby_value is not None
+            and self._fan_is_off()
+        ):
+            return self.entity_description.standby_value
         value = self._function_value()
         if value is None:
             return default
@@ -716,6 +758,16 @@ class SwidgetHostFunctionSensor(SwidgetEntity, SensorEntity):
                 return default
             return field_value
         return default
+
+    @property
+    def extra_state_attributes(self) -> dict[str, object] | None:
+        """Expose the stale raw mode/speed while showing synthetic standby."""
+        if self.entity_description.standby_value is None or not self._fan_is_off():
+            return None
+        value = self._function_value()
+        if isinstance(value, str):
+            return {"reported_value": value}
+        return None
 
 
 class SwidgetHostPowerSensor(SwidgetHostFunctionSensor):
