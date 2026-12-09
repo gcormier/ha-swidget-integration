@@ -37,8 +37,10 @@ SERVICE_SEND_RAW_SCHEMA = vol.Schema(
 )
 
 
-async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+def _async_register_services(hass: HomeAssistant) -> None:
     """Register the advanced raw-passthrough service once."""
+    if hass.services.has_service(DOMAIN, SERVICE_SEND_RAW):
+        return
 
     async def _async_send_raw(call: ServiceCall) -> None:
         device_entry = dr.async_get(hass).async_get(call.data[ATTR_DEVICE_ID])
@@ -87,11 +89,17 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         _async_send_raw,
         schema=SERVICE_SEND_RAW_SCHEMA,
     )
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Register integration-level services."""
+    _async_register_services(hass)
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Swidget from a config entry."""
+    _async_register_services(hass)
     try:
         device = await discover_single(
             host=entry.data[CONF_HOST],
