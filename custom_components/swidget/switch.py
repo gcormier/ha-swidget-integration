@@ -198,9 +198,6 @@ async def async_setup_entry(
                         )
                     )
 
-    for flag in _ROOT_CONFIG_FLAGS:
-        if get_config_path(config, flag.path) is not None:
-            entities.append(SwidgetConfigFlagSwitch(coordinator, flag.path, flag))
             for bound in _FAN_BOUND_SWITCHES:
                 if bound.config_key in component_config:
                     entities.append(
@@ -215,6 +212,10 @@ async def async_setup_entry(
                     entities.append(
                         SwidgetFanConfigFlagSwitch(coordinator, component_id, flag)
                     )
+
+    for flag in _ROOT_CONFIG_FLAGS:
+        if get_config_path(config, flag.path) is not None:
+            entities.append(SwidgetConfigFlagSwitch(coordinator, flag.path, flag))
 
     if device.insert_type == InsertType.USB:
         entities.append(SwidgetUsbInsertSwitch(coordinator))
